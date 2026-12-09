@@ -139,7 +139,11 @@ const cloneInnertube = async (customFetch, useSession, requestIP) => {
             }
 
             const { minter } = await poMinter;
-            innertube.session.po_token = await minter.mintAsWebsafeString(innertube.session.context.client.visitorData);
+            const poToken = await minter.mintAsWebsafeString(innertube.session.context.client.visitorData);
+            innertube.session.po_token = poToken;
+            if (innertube.session.player) {
+                innertube.session.player.po_token = poToken;
+            }
         }
 
         innertubeRequestIp = requestIP;
@@ -406,15 +410,20 @@ export default async function (o) {
     try {
         info = await fetchPlayer(innertubeClient);
 
+        // VISIONOS and ANDROID_VR return UNPLAYABLE ("This video is not available")
+        // for Made-for-Kids videos. Fall back to YTKIDS (or configured fallback client).
+        const fallbackClient = env.fallbackCustomInnertubeClient || "YTKIDS";
         if (
-            // vision os and android vr are rated 13+ so made for kids videos will not play
             ["VISIONOS", "ANDROID_VR"].includes(innertubeClient)
+            && fallbackClient !== innertubeClient
             && info?.playability_status?.status === "UNPLAYABLE"
             && info?.playability_status?.reason === "This video is not available"
-            && ["IOS", "ANDROID", "WEB"].includes(env.fallbackCustomInnertubeClient)
         ) {
-            innertubeClient = env.fallbackCustomInnertubeClient;
-            info = await fetchPlayer(innertubeClient);
+            const fallbackInfo = await fetchPlayer(fallbackClient).catch(() => null);
+            if (fallbackInfo?.playability_status?.status === "OK") {
+                info = fallbackInfo;
+                innertubeClient = fallbackClient;
+            }
         }
     } catch (e) {
         if (e?.info) {

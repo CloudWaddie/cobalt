@@ -176,6 +176,12 @@ export const validateEnvs = async (env) => {
         throw new Error("Invalid CUSTOM_INNERTUBE_CLIENT");
     }
 
+    if (env.fallbackCustomInnertubeClient && !Constants.SUPPORTED_CLIENTS.includes(env.fallbackCustomInnertubeClient)) {
+        console.error("FALLBACK_CUSTOM_INNERTUBE_CLIENT is invalid. Provided client is not supported.");
+        console.error(`Supported clients are: ${Constants.SUPPORTED_CLIENTS.join(', ')}\n`);
+        throw new Error("Invalid FALLBACK_CUSTOM_INNERTUBE_CLIENT");
+    }
+
     if (env.forceLocalProcessing && !forceLocalProcessingOptions.includes(env.forceLocalProcessing)) {
         console.error("FORCE_LOCAL_PROCESSING is invalid.");
         console.error(`Supported options are are: ${forceLocalProcessingOptions.join(', ')}\n`);
