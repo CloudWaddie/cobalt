@@ -1,8 +1,9 @@
 name: Build staging Docker image
 
 on:
-  workflow_dispatch:
-
+  push:
+    branches:
+      - "deploy"
 env:
   REGISTRY: ghcr.io
   IMAGE_NAME: ${{ github.repository }}
