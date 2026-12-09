@@ -410,8 +410,6 @@ export default async function (o) {
     try {
         info = await fetchPlayer(innertubeClient);
 
-        // VISIONOS and ANDROID_VR return UNPLAYABLE ("This video is not available")
-        // for Made-for-Kids videos. Fall back to YTKIDS (or configured fallback client).
         const fallbackClient = env.fallbackCustomInnertubeClient || "YTKIDS";
         if (
             ["VISIONOS", "ANDROID_VR"].includes(innertubeClient)
