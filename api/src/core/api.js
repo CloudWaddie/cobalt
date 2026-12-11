@@ -284,7 +284,7 @@ export const runAPI = async (express, app, __dirname, isPrimary = true) => {
     });
 
     app.use('/tunnel', cors({
-        methods: ['GET'],
+        methods: ['GET', 'HEAD'],
         exposedHeaders: [
             'Estimated-Content-Length',
             'Content-Disposition'

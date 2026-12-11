@@ -21,7 +21,9 @@ export default async function (streamInfo, res) {
         res.setHeader('Cross-Origin-Resource-Policy', 'cross-origin');
         res.setHeader('Content-disposition', contentDisposition(streamInfo.filename));
 
+        const isHead = streamInfo.method === 'HEAD';
         const { body: stream, headers, statusCode } = await request(streamInfo.urls, {
+            method: isHead ? 'HEAD' : 'GET',
             headers: {
                 ...getHeaders(streamInfo.service),
                 ...(streamInfo.headers ?? {}),
@@ -38,6 +40,12 @@ export default async function (streamInfo, res) {
             if (headers[headerName]) {
                 res.setHeader(headerName, headers[headerName]);
             }
+        }
+
+        if (isHead) {
+            stream?.destroy();
+            destroyInternalStream(streamInfo.urls);
+            return res.end();
         }
 
         pipe(stream, res, shutdown);

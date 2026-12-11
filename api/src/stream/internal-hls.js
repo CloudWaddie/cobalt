@@ -79,13 +79,26 @@ export async function handleHlsPlaylist(streamInfo, req, res) {
 }
 
 async function getSegmentSize(url, config) {
+    try {
+        const headResponse = await request(url, {
+            ...config,
+            method: 'HEAD',
+            throwOnError: true
+        });
+        headResponse.body?.destroy();
+
+        if (headResponse.headers['content-length']) {
+            return +headResponse.headers['content-length'];
+        }
+    } catch {}
+
     const segmentResponse = await request(url, {
         ...config,
         throwOnError: true
     });
 
     if (segmentResponse.headers['content-length']) {
-        segmentResponse.body.dump();
+        segmentResponse.body.destroy();
         return +segmentResponse.headers['content-length'];
     }
 

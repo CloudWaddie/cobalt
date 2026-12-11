@@ -112,6 +112,15 @@ async function handleChunkedStream(streamInfo, res) {
             return cleanup();
         }
 
+        const contentType = req.headers.get('content-type');
+        if (contentType) res.setHeader('content-type', contentType);
+        if (totalSize) res.setHeader('content-length', totalSize);
+
+        if (streamInfo.method === 'HEAD') {
+            res.status(200);
+            return cleanup();
+        }
+
         const generator = readChunks(streamInfo, size);
 
         const abortGenerator = () => {
@@ -123,10 +132,6 @@ async function handleChunkedStream(streamInfo, res) {
 
         const stream = Readable.from(generator);
 
-        const contentType = req.headers.get('content-type');
-        if (contentType) res.setHeader('content-type', contentType);
-        if (totalSize) res.setHeader('content-length', totalSize);
-
         pipe(stream, res, cleanup);
     } catch {
         cleanup();
@@ -135,10 +140,12 @@ async function handleChunkedStream(streamInfo, res) {
 
 async function handleGenericStream(streamInfo, res) {
     const { signal } = streamInfo.controller;
-    const cleanup = () => res.end();
+    const cleanup = () => (res.end(), closeRequest(streamInfo.controller));
+    const isHead = streamInfo.method === 'HEAD';
 
     try {
         const fileResponse = await request(streamInfo.url, {
+            method: isHead ? 'HEAD' : 'GET',
             headers: {
                 ...getHeaders(streamInfo.service),
                 ...Object.fromEntries(streamInfo.headers),
@@ -160,7 +167,8 @@ async function handleGenericStream(streamInfo, res) {
             }
         }
 
-        if (fileResponse.statusCode < 200 || fileResponse.statusCode > 299) {
+        if (isHead || fileResponse.statusCode < 200 || fileResponse.statusCode > 299) {
+            fileResponse.body.destroy();
             return cleanup();
         }
 
@@ -216,7 +224,11 @@ export async function probeInternalTunnel(streamInfo) {
             signal,
             maxRedirections: 16
         });
-        await response.body?.dump().catch(() => {});
+        if (response.statusCode === 206) {
+            await response.body?.dump().catch(() => {});
+        } else {
+            response.body?.destroy();
+        }
 
         if (![200, 206].includes(response.statusCode))
             throw "status is not 200 OK or 206 Partial Content";

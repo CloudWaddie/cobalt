@@ -30,6 +30,7 @@ const streamTunnel = (req, res) => {
         return;
     }
 
+    streamInfo.method = req.method;
     streamInfo.headers = new Map([
         ...(streamInfo.headers || []),
         ...Object.entries(req.headers)
