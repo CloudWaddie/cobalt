@@ -136,7 +136,8 @@ async function fetchJsonAPI(params, accessToken, dispatcher) {
         return { error: "fetch.fail" }
     }
 
-    data = data[0]?.data?.children[0]?.data;
+    data = data[0]?.data?.children?.[0]?.data;
+    if (!data) return { error: "fetch.empty" };
 
     let sourceId;
     if (params.sub || params.user) {
@@ -158,6 +159,7 @@ async function fetchJsonAPI(params, accessToken, dispatcher) {
         return { error: "content.too_long" };
 
     const video = data.secure_media?.reddit_video?.fallback_url?.split('?')[0];
+    if (!video) return { error: "fetch.empty" };
 
     let audio = false,
         audioFileLink = `${data.secure_media?.reddit_video?.fallback_url?.split('DASH')[0]}audio`;
@@ -244,8 +246,8 @@ async function fetchFromGQL(params, accessToken, dispatcher) {
         // gql sadly doesn't give us a media url in this case, so.. we'll need to try a few resolutions
         let videoUrl;
         for (const res of [ 1080, 720, 480, 360 ]) {
-            const response = await fetch(`${postData.url}/DASH_${res}.mp4`, { method: "HEAD", dispatcher });
-            if (response.ok) {
+            const response = await fetch(`${postData.url}/DASH_${res}.mp4`, { method: "HEAD", dispatcher }).catch(() => {});
+            if (response?.ok) {
                 videoUrl = response.url;
                 break;
             }
@@ -254,8 +256,8 @@ async function fetchFromGQL(params, accessToken, dispatcher) {
         if (!videoUrl) return { error: "fetch.empty" };
         
         let audioUrl;
-        let audioProbe = await fetch(postData.url + "/DASH_audio.mp4", { method: "HEAD", dispatcher });
-        if (audioProbe.ok) {
+        let audioProbe = await fetch(postData.url + "/DASH_audio.mp4", { method: "HEAD", dispatcher }).catch(() => {});
+        if (audioProbe?.ok) {
             audioUrl = audioProbe.url;
         }
 
@@ -282,7 +284,7 @@ async function fetchFromGQL(params, accessToken, dispatcher) {
         const bestQuality = pm.mp4_source ?? pm.mp4_xxxlarge ?? pm.mp4_xxlarge ?? pm.mp4_xlarge 
             ?? pm.mp4_large ?? pm.mp4_medium ?? pm.mp4_small;
         
-        if (bestQuality.url) {
+        if (bestQuality?.url) {
             return {
                 typeId: "redirect",
                 urls: bestQuality.url,

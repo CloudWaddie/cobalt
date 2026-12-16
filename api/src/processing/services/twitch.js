@@ -69,6 +69,10 @@ export default async function (obj) {
 
     const formats = clipMetadata.videoQualities;
     const format = formats.find(f => f.quality === obj.quality) || formats[0];
+    if (!format?.sourceURL) return { error: "fetch.empty" };
+
+    const title = (clipMetadata.title || "").trim();
+    const curatorLogin = clipMetadata.curator?.login;
 
     return {
         type: "proxy",
@@ -77,14 +81,18 @@ export default async function (obj) {
             token: playbackAccessToken.value
         })}`,
         fileMetadata: {
-            title: clipMetadata.title.trim(),
-            artist: `Twitch Clip by @${clipMetadata.broadcaster.login}, clipped by @${clipMetadata.curator.login}`,
+            title,
+            artist: curatorLogin
+                ? `Twitch Clip by @${clipMetadata.broadcaster.login}, clipped by @${curatorLogin}`
+                : `Twitch Clip by @${clipMetadata.broadcaster.login}`,
         },
         filenameAttributes: {
             service: "twitch",
             id: clipMetadata.id,
-            title: clipMetadata.title.trim(),
-            author: `${clipMetadata.broadcaster.login}, clipped by ${clipMetadata.curator.login}`,
+            title,
+            author: curatorLogin
+                ? `${clipMetadata.broadcaster.login}, clipped by ${curatorLogin}`
+                : clipMetadata.broadcaster.login,
             qualityLabel: `${format.quality}p`,
             extension: 'mp4'
         },
