@@ -193,6 +193,7 @@ export default async function match({ host, patternMatch, params, authType, retr
                     h265: params.allowH265,
                     alwaysProxy: params.alwaysProxy,
                     subtitleLang,
+                    dispatcher,
                 });
                 break;
 

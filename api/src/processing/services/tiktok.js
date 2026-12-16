@@ -17,7 +17,8 @@ export default async function(obj) {
             redirect: "manual",
             headers: {
                 "user-agent": cobaltUserAgent,
-            }
+            },
+            dispatcher: obj.dispatcher,
         }).then(r => r.text()).catch(() => {});
 
         if (!html) return { error: "fetch.fail" };
@@ -37,8 +38,10 @@ export default async function(obj) {
         headers: {
             "user-agent": cobaltUserAgent,
             cookie,
-        }
-    })
+        },
+        dispatcher: obj.dispatcher,
+    }).catch(() => {});
+    if (!res) return { error: "fetch.fail" };
     updateCookie(cookie, res.headers);
 
     const html = await res.text();

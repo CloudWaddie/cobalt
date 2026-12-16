@@ -7,6 +7,7 @@ const CHUNK_SIZE = BigInt(8e6); // 8 MB
 const min = (a, b) => a < b ? a : b;
 
 const serviceNeedsChunks = new Set(["youtube", "vk", "bilibili"]);
+const serviceNeedsRangeHead = new Set(["tiktok"]);
 
 function getTotalSize(headers) {
     const contentRange = typeof headers.get === 'function'
@@ -142,33 +143,52 @@ async function handleGenericStream(streamInfo, res) {
     const { signal } = streamInfo.controller;
     const cleanup = () => (res.end(), closeRequest(streamInfo.controller));
     const isHead = streamInfo.method === 'HEAD';
+    const useRangeHead = isHead && serviceNeedsRangeHead.has(streamInfo.service);
 
     try {
+        const reqHeaders = {
+            ...getHeaders(streamInfo.service),
+            ...Object.fromEntries(streamInfo.headers),
+            host: undefined
+        };
+        if (useRangeHead) {
+            reqHeaders.Range = 'bytes=0-0';
+        }
+
         const fileResponse = await request(streamInfo.url, {
-            method: isHead ? 'HEAD' : 'GET',
-            headers: {
-                ...getHeaders(streamInfo.service),
-                ...Object.fromEntries(streamInfo.headers),
-                host: undefined
-            },
+            method: (isHead && !useRangeHead) ? 'HEAD' : 'GET',
+            headers: reqHeaders,
             dispatcher: streamInfo.dispatcher,
             signal,
             maxRedirections: 16
         });
 
-        res.status(fileResponse.statusCode);
+        const statusCode = (useRangeHead && fileResponse.statusCode === 206) ? 200 : fileResponse.statusCode;
+        res.status(statusCode);
         fileResponse.body.on('error', () => {});
 
         const isHls = isHlsResponse(fileResponse, streamInfo);
 
         for (const [ name, value ] of Object.entries(fileResponse.headers)) {
-            if (!isHls || name.toLowerCase() !== 'content-length') {
+            const lower = name.toLowerCase();
+            if (useRangeHead && (lower === 'content-range' || lower === 'content-length')) {
+                continue;
+            }
+            if (!isHls || lower !== 'content-length') {
                 res.setHeader(name, value);
             }
         }
+        if (useRangeHead) {
+            const totalSize = getTotalSize(fileResponse.headers);
+            if (totalSize) res.setHeader('content-length', totalSize);
+        }
 
         if (isHead || fileResponse.statusCode < 200 || fileResponse.statusCode > 299) {
-            fileResponse.body.destroy();
+            if (useRangeHead && fileResponse.statusCode === 206) {
+                await fileResponse.body.dump().catch(() => {});
+            } else {
+                fileResponse.body.destroy();
+            }
             return cleanup();
         }
 
@@ -214,7 +234,7 @@ export async function probeInternalTunnel(streamInfo) {
             });
         }
 
-        const useRangeProbe = serviceNeedsChunks.has(streamInfo.service);
+        const useRangeProbe = serviceNeedsChunks.has(streamInfo.service) || serviceNeedsRangeHead.has(streamInfo.service);
         const response = await request(streamInfo.url, {
             method: useRangeProbe ? 'GET' : 'HEAD',
             headers: useRangeProbe
