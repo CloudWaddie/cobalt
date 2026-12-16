@@ -1,5 +1,6 @@
 import HLS from "hls-parser";
 import { createInternalStream } from "./manage.js";
+import { destroyBody } from "./shared.js";
 import { request } from "undici";
 
 function getURL(url) {
@@ -86,7 +87,7 @@ async function getSegmentSize(url, config) {
             method: 'HEAD',
             throwOnError: true
         });
-        headResponse.body?.destroy();
+        destroyBody(headResponse.body);
 
         if (headResponse.headers['content-length']) {
             return +headResponse.headers['content-length'];
@@ -99,7 +100,7 @@ async function getSegmentSize(url, config) {
     });
 
     if (segmentResponse.headers['content-length']) {
-        segmentResponse.body.destroy();
+        destroyBody(segmentResponse.body);
         return +segmentResponse.headers['content-length'];
     }
 

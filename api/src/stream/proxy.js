@@ -3,7 +3,7 @@ import { create as contentDisposition } from "content-disposition-header";
 
 import { env } from "../config.js";
 import { destroyInternalStream } from "./manage.js";
-import { getHeaders, closeRequest, closeResponse, pipe } from "./shared.js";
+import { getHeaders, closeRequest, closeResponse, destroyBody, pipe } from "./shared.js";
 
 const defaultAgent = new Agent({
     maxHeaderSize: env.httpMaxHeaderSize,
@@ -43,7 +43,7 @@ export default async function (streamInfo, res) {
         }
 
         if (isHead) {
-            stream?.destroy();
+            destroyBody(stream);
             destroyInternalStream(streamInfo.urls);
             return res.end();
         }

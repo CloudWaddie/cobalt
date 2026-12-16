@@ -227,6 +227,7 @@ export async function probeInternalTunnel(streamInfo) {
         if (response.statusCode === 206) {
             await response.body?.dump().catch(() => {});
         } else {
+            response.body?.on?.('error', () => {});
             response.body?.destroy();
         }
 

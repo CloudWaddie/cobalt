@@ -30,6 +30,12 @@ export function closeRequest(controller) {
     try { controller.abort() } catch {}
 }
 
+export function destroyBody(body) {
+    if (!body) return;
+    body.on?.('error', () => {});
+    body.destroy?.();
+}
+
 export function closeResponse(res) {
     if (!res.headersSent) {
         res.sendStatus(500);
