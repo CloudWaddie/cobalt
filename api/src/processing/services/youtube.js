@@ -448,13 +448,13 @@ export default async function (o) {
     const playability = info.playability_status;
     const basicInfo = info.video_details ?? info.basic_info;
 
-    switch (playability.status) {
+    switch (playability?.status) {
         case "LOGIN_REQUIRED":
-            if (playability.reason.endsWith("bot")) {
+            if (playability?.reason?.endsWith("bot")) {
                 lastRefreshedAt = +new Date(0);
                 return { error: "youtube.login", retry: true }
             }
-            if (playability.reason.endsWith("age") || playability.reason.endsWith("inappropriate for some users.")) {
+            if (playability?.reason?.endsWith("age") || playability?.reason?.endsWith("inappropriate for some users.")) {
                 return { error: "content.video.age" }
             }
             if (playability?.error_screen?.reason?.text === "Private video") {
@@ -482,7 +482,7 @@ export default async function (o) {
             return { error: "content.video.age" };
     }
 
-    if (playability.status !== "OK") {
+    if (playability?.status !== "OK") {
         // Force refresh player once we get 10 unavailable videos
         unavailableResponses ??= 0;
         if (unavailableResponses++ > 10) {
@@ -518,6 +518,9 @@ export default async function (o) {
         codec = o.codec || "h264", itag = o.itag;
 
     if (useHLS) {
+        if (!info.streaming_data?.hls_manifest_url) {
+            return { error: "youtube.no_matching_format" };
+        }
         const variants = await getHlsVariants(
             info.streaming_data.hls_manifest_url,
             o.dispatcher
@@ -594,6 +597,10 @@ export default async function (o) {
         const checkFormat = (format, pCodec) => format.content_length &&
             (format.mime_type.includes(codecList[pCodec].videoCodec)
                 || format.mime_type.includes(codecList[pCodec].audioCodec));
+
+        if (!info.streaming_data?.adaptive_formats?.length) {
+            return { error: "youtube.no_matching_format" };
+        }
 
         // sort formats & weed out bad ones
         info.streaming_data.adaptive_formats.sort((a, b) =>
@@ -688,8 +695,8 @@ export default async function (o) {
     }
 
     const fileMetadata = {
-        title: basicInfo.title.trim(),
-        artist: basicInfo.author.replace("- Topic", "").trim()
+        title: (basicInfo?.title || "").trim(),
+        artist: (basicInfo?.author || "").replace("- Topic", "").trim()
     }
 
     if (basicInfo?.short_description?.startsWith("Provided to YouTube by")) {

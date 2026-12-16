@@ -1,9 +1,14 @@
+import { genericUserAgent } from "../../config.js";
+
 export default async function(obj) {
-    let video = await fetch(`https://api.streamable.com/videos/${obj.id}`)
+    let video = await fetch(`https://api.streamable.com/videos/${obj.id}`, {
+                          headers: { "user-agent": genericUserAgent },
+                          dispatcher: obj.dispatcher,
+                      })
                       .then(r => r.status === 200 ? r.json() : false)
                       .catch(() => {});
 
-    if (!video) return { error: "fetch.empty" };
+    if (!video?.files) return { error: "fetch.empty" };
 
     let best = video.files["mp4-mobile"];
     if (video.files.mp4 && (obj.isAudioOnly || obj.quality === "max" || obj.quality >= 720)) {

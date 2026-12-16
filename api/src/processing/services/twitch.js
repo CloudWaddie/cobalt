@@ -27,12 +27,14 @@ export default async function (obj) {
                 }
             }
         }`
-        })
+        }),
+        dispatcher: obj.dispatcher,
     }).then(r => r.status === 200 ? r.json() : false).catch(() => {});
 
     if (!req_metadata) return { error: "fetch.fail" };
 
-    const clipMetadata = req_metadata.data.clip;
+    const clipMetadata = req_metadata.data?.clip;
+    if (!clipMetadata) return { error: "fetch.empty" };
 
     if (clipMetadata.durationSeconds > env.durationLimit) {
         return { error: "content.too_long" };
@@ -58,10 +60,12 @@ export default async function (obj) {
                     }
                 }
             }
-        ])
+        ]),
+        dispatcher: obj.dispatcher,
     }).then(r => r.status === 200 ? r.json() : false).catch(() => {});
 
-    if (!req_token) return { error: "fetch.fail" };
+    const playbackAccessToken = req_token?.[0]?.data?.clip?.playbackAccessToken;
+    if (!playbackAccessToken) return { error: "fetch.fail" };
 
     const formats = clipMetadata.videoQualities;
     const format = formats.find(f => f.quality === obj.quality) || formats[0];
@@ -69,8 +73,8 @@ export default async function (obj) {
     return {
         type: "proxy",
         urls: `${format.sourceURL}?${new URLSearchParams({
-            sig: req_token[0].data.clip.playbackAccessToken.signature,
-            token: req_token[0].data.clip.playbackAccessToken.value
+            sig: playbackAccessToken.signature,
+            token: playbackAccessToken.value
         })}`,
         fileMetadata: {
             title: clipMetadata.title.trim(),

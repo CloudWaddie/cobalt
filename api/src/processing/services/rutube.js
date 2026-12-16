@@ -1,9 +1,9 @@
 import HLS from "hls-parser";
 import { env } from "../../config.js";
 
-async function requestJSON(url) {
+async function requestJSON(url, dispatcher) {
     try {
-        const r = await fetch(url);
+        const r = await fetch(url, { dispatcher });
         return await r.json();
     } catch {}
 }
@@ -13,7 +13,8 @@ const delta = (a, b) => Math.abs(a - b);
 export default async function(obj) {
     if (obj.yappyId) {
         const yappy = await requestJSON(
-            `https://rutube.ru/pangolin/api/web/yappy/v4/yappypage/?client=wdp&videoId=${obj.yappyId}&page=1&page_size=1`
+            `https://rutube.ru/pangolin/api/web/yappy/v4/yappypage/?client=wdp&videoId=${obj.yappyId}&page=1&page_size=1`,
+            obj.dispatcher
         )
         const yappyURL = yappy?.results?.find(r => r.id === obj.yappyId)?.link;
         if (!yappyURL) return { error: "fetch.empty" };
@@ -30,7 +31,7 @@ export default async function(obj) {
     const requestURL = new URL(`https://rutube.ru/api/play/options/${obj.id}/?no_404=true&referer&pver=v2`);
     if (obj.key) requestURL.searchParams.set('p', obj.key);
 
-    const play = await requestJSON(requestURL);
+    const play = await requestJSON(requestURL, obj.dispatcher);
     if (!play) return { error: "fetch.fail" };
 
     if (play.detail?.type === "blocking_rule") {
@@ -43,13 +44,14 @@ export default async function(obj) {
     if (play.duration > env.durationLimit * 1000)
         return { error: "content.too_long" };
 
-    let m3u8 = await fetch(play.video_balancer.m3u8)
-                     .then(r => r.text())
+    let m3u8 = await fetch(play.video_balancer.m3u8, { dispatcher: obj.dispatcher })
+                     .then(r => r.ok ? r.text() : null)
                      .catch(() => {});
 
     if (!m3u8) return { error: "fetch.fail" };
 
     m3u8 = HLS.parse(m3u8).variants;
+    if (!m3u8?.length) return { error: "fetch.empty" };
 
     const matchingQuality = m3u8.reduce((prev, next) => {
         const diff = {

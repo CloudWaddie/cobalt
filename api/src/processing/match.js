@@ -246,6 +246,7 @@ export default async function match({ host, patternMatch, params, authType, retr
                     id: patternMatch.id,
                     quality: params.videoQuality,
                     isAudioOnly,
+                    dispatcher,
                 });
                 break;
 
@@ -254,6 +255,7 @@ export default async function match({ host, patternMatch, params, authType, retr
                     clipId: patternMatch.clip || false,
                     quality: params.videoQuality,
                     isAudioOnly,
+                    dispatcher,
                 });
                 break;
 
@@ -265,6 +267,7 @@ export default async function match({ host, patternMatch, params, authType, retr
                     quality: params.videoQuality,
                     isAudioOnly,
                     subtitleLang,
+                    dispatcher,
                 });
                 break;
 
