@@ -3,14 +3,15 @@ import { genericUserAgent, env } from "../../config.js";
 import { getCookie, updateCookieValues } from "../cookie/manager.js";
 
 const GQL_POST_INFO_BY_ID = "029254c4fff5c4ad291436e86b748eba21f70ac9aadb0014d4be6daee9b07255";
+const REDDIT_ANDROID_USER_AGENT = "Reddit/Version 2026.37.0/Build 2637050/Android 15";
 
 let anonymousAccessToken;
 async function fetchAnonymousAccessToken({ dispatcher }) {
-    if (anonymousAccessToken && anonymousAccessToken?.expiry < Date.now()) {
-        return anonymousAccessToken?.token;
+    if (anonymousAccessToken && anonymousAccessToken.expiry > Date.now()) {
+        return anonymousAccessToken.token;
     }
 
-    const { access_token, expiry_ts } = await fetch("https://www.reddit.com/auth/v2/oauth/access-token/loid", {
+    const data = await fetch("https://www.reddit.com/auth/v2/oauth/access-token/loid", {
         method: "POST",
         body: JSON.stringify({
             "scopes": ["*", "email", "pii"]
@@ -18,15 +19,21 @@ async function fetchAnonymousAccessToken({ dispatcher }) {
         headers: {
             "Content-Type": "application/json",
             "Authorization": "Basic " + btoa("ohXpoqrZYub1kg:")
-        }
-    }).then(r => r.json());
+        },
+        dispatcher,
+    }).then(r => r.json()).catch(() => {});
 
+    if (!data?.access_token || !data?.expiry_ts) {
+        return;
+    }
+
+    const expiryMs = data.expiry_ts < 1e12 ? data.expiry_ts * 1000 : data.expiry_ts;
     anonymousAccessToken = {
-        token: access_token,
-        expiry: expiry_ts - 10_000,
+        token: data.access_token,
+        expiry: expiryMs - 10_000,
     };
 
-    return anonymousAccessToken?.token;
+    return anonymousAccessToken.token;
 }
 
 async function getAccessToken() {
@@ -76,10 +83,10 @@ async function getAccessToken() {
 }
 
 async function queryGQL(operation, operationHash, variables, accessToken, dispatcher) {
-    const response = await fetch("https://gql-fed.reddit.com", {
+    const res = await fetch("https://gql-fed.reddit.com", {
         method: "POST",
         headers: {
-            "User-Agent": "Reddit/Version 2026.37.0/Build 2637050/Android 15",
+            "User-Agent": REDDIT_ANDROID_USER_AGENT,
             "Content-Type": "application/json",
             "Authorization": `Bearer ${accessToken}`,
         },
@@ -94,7 +101,17 @@ async function queryGQL(operation, operationHash, variables, accessToken, dispat
             variables,
         }),
         dispatcher,
-    }).then(r => r.json()).catch(() => {});
+    }).catch(() => {});
+    if (!res) return;
+
+    if (res.status === 401 || res.status === 403) {
+        if (anonymousAccessToken?.token === accessToken) {
+            anonymousAccessToken = undefined;
+        }
+        return;
+    }
+
+    const response = await res.json().catch(() => {});
     if (!response) return;
 
     return response;
@@ -287,19 +304,31 @@ export default async function(obj) {
     const resolvingHeaders = {
         "User-Agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10.15; rv:147.0) Gecko/20100101 Firefox/147.0",
     };
+    const oauthResolvingHeaders = anonymousAccessToken ? {
+        "User-Agent": REDDIT_ANDROID_USER_AGENT,
+        "Authorization": `Bearer ${anonymousAccessToken}`,
+    } : null;
 
     if (params.shortId) {
-        params = await resolveRedirectingURL(
+        const resolved = (oauthResolvingHeaders && await resolveRedirectingURL(
+            `https://oauth.reddit.com/video/${params.shortId}`,
+            obj.dispatcher, oauthResolvingHeaders
+        )) || await resolveRedirectingURL(
             `https://www.reddit.com/video/${params.shortId}`,
             obj.dispatcher, resolvingHeaders
         );
+        params = resolved;
     }
 
-    if (!params.id && params.shareId) {
-        params = await resolveRedirectingURL(
+    if (!params?.id && params?.shareId) {
+        const resolved = (oauthResolvingHeaders && await resolveRedirectingURL(
+            `https://oauth.reddit.com/r/${params.sub}/s/${params.shareId}`,
+            obj.dispatcher, oauthResolvingHeaders
+        )) || await resolveRedirectingURL(
             `https://www.reddit.com/r/${params.sub}/s/${params.shareId}`,
             obj.dispatcher, resolvingHeaders
         );
+        params = resolved;
     }
 
     if (!params?.id) return { error: "fetch.short_link" };

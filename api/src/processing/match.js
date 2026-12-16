@@ -235,7 +235,8 @@ export default async function match({ host, patternMatch, params, authType, retr
             case "pinterest":
                 r = await pinterest({
                     id: patternMatch.id,
-                    shortLink: patternMatch.shortLink || false
+                    shortLink: patternMatch.shortLink || false,
+                    dispatcher,
                 });
                 break;
 
