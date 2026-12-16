@@ -33,7 +33,7 @@ const extractVideoNonHLS = async ({ did, cid, filename, dispatcher }) => {
         
     if (!didDoc) return { error: "fetch.fail" };
 
-    const pds = didDoc.service.find(service => service.type === "AtprotoPersonalDataServer")
+    const pds = didDoc.service?.find(service => service.type === "AtprotoPersonalDataServer")
         ?.serviceEndpoint;
     
     if (!pds) return { error: "fetch.fail" };
@@ -181,6 +181,7 @@ export default async function ({ user, post, alwaysProxy, dispatcher }) {
                 did,
                 cid: getPost?.thread?.post?.embed?.cid,
                 filename,
+                dispatcher,
             })
 
         case "app.bsky.embed.images#view":
