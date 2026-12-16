@@ -18,7 +18,7 @@ const cachedToken = {
     device_id: "",
 };
 
-const getToken = async () => {
+const getToken = async (dispatcher) => {
     if (cachedToken.expiry - 10 > Math.floor(new Date().getTime() / 1000)) {
         return cachedToken.token;
     }
@@ -34,12 +34,13 @@ const getToken = async () => {
     const oauthResponse = await fetch(anonymOauth.toString(), {
         headers: {
             "user-agent": vkClientAgent,
-        }
+        },
+        dispatcher,
     }).then(r => {
         if (r.status === 200) {
             return r.json();
         }
-    });
+    }).catch(() => {});
 
     if (!oauthResponse || !oauthResponse.response) return;
 
@@ -56,7 +57,7 @@ const getToken = async () => {
     return cachedToken.token;
 }
 
-const getVideo = async (ownerId, videoId, accessKey) => {
+const getVideo = async (ownerId, videoId, accessKey, dispatcher) => {
     const video = await fetch(videoApiUrl, {
         method: "POST",
         headers: {
@@ -69,24 +70,25 @@ const getVideo = async (ownerId, videoId, accessKey) => {
             lang: "en",
             v: clientVersion,
             videos: `${ownerId}_${videoId}${accessKey ? `_${accessKey}` : ''}`
-        }).toString()
+        }).toString(),
+        dispatcher,
     })
     .then(r => {
         if (r.status === 200) {
             return r.json();
         }
-    });
+    }).catch(() => {});
 
     return video;
 }
 
-export default async function ({ ownerId, videoId, accessKey, quality, subtitleLang }) {
-    const token = await getToken();
+export default async function ({ ownerId, videoId, accessKey, quality, subtitleLang, dispatcher }) {
+    const token = await getToken(dispatcher);
     if (!token) return { error: "fetch.fail" };
 
-    const videoGet = await getVideo(ownerId, videoId, accessKey);
+    const videoGet = await getVideo(ownerId, videoId, accessKey, dispatcher);
 
-    if (!videoGet || !videoGet.response || videoGet.response.items.length !== 1) {
+    if (!videoGet?.response?.items || videoGet.response.items.length !== 1) {
         return { error: "fetch.empty" };
     }
 

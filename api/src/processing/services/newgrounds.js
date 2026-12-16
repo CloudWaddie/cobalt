@@ -1,7 +1,7 @@
 import { genericUserAgent } from "../../config.js";
 import crypto from "node:crypto";
 
-const solveGuard = async () => {
+const solveGuard = async (dispatcher) => {
     const countLeadingZeros = (buffer) => {
         let count = 0;
         for (const b of buffer) {
@@ -19,7 +19,8 @@ const solveGuard = async () => {
         headers: {
             "User-Agent": genericUserAgent,
             "X-Requested-With": "XMLHttpRequest"
-        }
+        },
+        dispatcher,
     }).then(r => r.json());
 
     const { payload, sig, bits, algo, params } = json;
@@ -73,7 +74,8 @@ const solveGuard = async () => {
             payload,
             sig,
             demo: false
-        })
+        }),
+        dispatcher,
     }).then(r => r.json());
 
     if (!verifyResponse.ok) {
@@ -81,12 +83,13 @@ const solveGuard = async () => {
     }
 }
 
-const getVideo = async ({ id, quality }) => {
+const getVideo = async ({ id, quality, dispatcher }, retried = false) => {
     const text = await fetch(`https://www.newgrounds.com/portal/video/${id}`, {
         headers: {
             "User-Agent": genericUserAgent,
             "X-Requested-With": "XMLHttpRequest", // required to get the JSON response
-        }
+        },
+        dispatcher,
     }).then(r => r.text()).catch(() => {});
 
     if (!text) {
@@ -94,13 +97,14 @@ const getVideo = async ({ id, quality }) => {
     }
 
     if (text.includes("<title>NG Guard</title>")) {
+        if (retried) return { error: "fetch.fail" };
         try {
-            await solveGuard();
+            await solveGuard(dispatcher);
         } catch {
             return { error: "fetch.fail" };
         }
 
-        return await getVideo({ id, quality });
+        return await getVideo({ id, quality, dispatcher }, true);
     }
 
     let json;
@@ -147,11 +151,12 @@ const getVideo = async ({ id, quality }) => {
     }
 }
 
-const getMusic = async ({ id }) => {
+const getMusic = async ({ id, dispatcher }, retried = false) => {
     const html = await fetch(`https://www.newgrounds.com/audio/listen/${id}`, {
         headers: {
             "User-Agent": genericUserAgent,
-        }
+        },
+        dispatcher,
     })
     .then(r => r.text())
     .catch(() => {});
@@ -159,13 +164,23 @@ const getMusic = async ({ id }) => {
     if (!html) return { error: "fetch.fail" };
     
     if (html?.includes("<title>NG Guard</title>")) {
-        await solveGuard();
-        return await getMusic({ id });
+        if (retried) return { error: "fetch.fail" };
+        try {
+            await solveGuard(dispatcher);
+        } catch {
+            return { error: "fetch.fail" };
+        }
+        return await getMusic({ id, dispatcher }, true);
     }
 
-    const params = JSON.parse(
-        `{${html.split('NgAudioPlayer.fromListenPage({')[1]?.split('\' },')[0].replaceAll(`'`, `"`)}"}`
-    );
+    let params;
+    try {
+        params = JSON.parse(
+            `{${html.split('NgAudioPlayer.fromListenPage({')[1]?.split('\' },')[0].replaceAll(`'`, `"`)}"}`
+        );
+    } catch {
+        return { error: "fetch.empty" };
+    }
     if (!params) return { error: "fetch.empty" };
 
     if (!params.title || !params.author || !params.url || !params.icon_url) {
@@ -195,11 +210,11 @@ const getMusic = async ({ id }) => {
     }
 }
 
-export default function({ id, audioId, quality }) {
+export default function({ id, audioId, quality, dispatcher }) {
     if (id) {
-        return getVideo({ id, quality });
+        return getVideo({ id, quality, dispatcher });
     } else if (audioId) {
-        return getMusic({ id: audioId });
+        return getMusic({ id: audioId, dispatcher });
     }
 
     return { error: "fetch.empty" };

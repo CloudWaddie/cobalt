@@ -285,19 +285,19 @@ export default async function({ id, index, toGif, dispatcher, alwaysProxy, subti
     });
 
     const extractSubtitles = async (hlsUrl) => {
-        const mainHls = await fetch(hlsUrl).then(r => r.text()).catch(() => {});
+        const mainHls = await fetch(hlsUrl, { dispatcher: obj.dispatcher }).then(r => r.text()).catch(() => {});
         if (!mainHls) return;
 
-        const subtitle = HLS.parse(mainHls)?.variants[0]?.subtitles?.find(
+        const subtitle = HLS.parse(mainHls)?.variants?.[0]?.subtitles?.find(
             s => s.language.startsWith(subtitleLang)
         );
         if (!subtitle) return;
 
         const subtitleUrl = new URL(subtitle.uri, hlsUrl).toString();
-        const subtitleHls = await fetch(subtitleUrl).then(r => r.text());
+        const subtitleHls = await fetch(subtitleUrl, { dispatcher: obj.dispatcher }).then(r => r.text()).catch(() => {});
         if (!subtitleHls) return;
 
-        const finalSubtitlePath = HLS.parse(subtitleHls)?.segments?.[0].uri;
+        const finalSubtitlePath = HLS.parse(subtitleHls)?.segments?.[0]?.uri;
         if (!finalSubtitlePath) return;
 
         const finalSubtitleUrl = new URL(finalSubtitlePath, hlsUrl).toString();

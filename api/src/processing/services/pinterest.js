@@ -220,7 +220,7 @@ function extractImageFromGraphData(pinData) {
     }
 }
 
-async function extractHLSVideoFromGraphData(pinData) {
+async function extractHLSVideoFromGraphData(pinData, dispatcher) {
     const storyPinBlocks = pinData.storyPinData?.pages?.map(page => page.blocks).flat();
     if (!storyPinBlocks) return;
 
@@ -232,7 +232,8 @@ async function extractHLSVideoFromGraphData(pinData) {
 
     if (videoContent.url.endsWith(".m3u8")) {
         // hls needs some special treatment to ensure the best quality gets picked
-        const hlsManifest = await fetch(videoContent.url).then(r => r.text());
+        const hlsManifest = await fetch(videoContent.url, { dispatcher }).then(r => r.ok ? r.text() : null).catch(() => null);
+        if (!hlsManifest) return;
         const parsedHlsManifest = HLS.parse(hlsManifest);
 
         if (parsedHlsManifest.isMasterPlaylist) {
@@ -306,7 +307,7 @@ export async function fetchFromGraphQL(id, dispatcher) {
         };
     }
 
-    const video = await extractHLSVideoFromGraphData(pinData);
+    const video = await extractHLSVideoFromGraphData(pinData, dispatcher);
     if (video) return video;
 
     const image = extractImageFromGraphData(pinData);

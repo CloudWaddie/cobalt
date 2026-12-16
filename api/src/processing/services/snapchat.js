@@ -5,9 +5,10 @@ import { createStream } from "../../stream/manage.js";
 const NEXT_DATA_REGEX = /<script id="__NEXT_DATA__" type="application\/json">({.+})<\/script><\/body><\/html>$/;
 const NEXT_PUSH_REGEX = /self\.__next_f\.push\(\[\d,(.+?)\]\)/g;
 
-async function getSpotlight(id) {
+async function getSpotlight(id, dispatcher) {
     const html = await fetch(`https://www.snapchat.com/spotlight/${id}`, {
-        headers: { 'user-agent': genericUserAgent }
+        headers: { 'user-agent': genericUserAgent },
+        dispatcher,
     }).then((r) => r.text()).catch(() => null);
     if (!html) {
         return { error: "fetch.fail" };
@@ -41,10 +42,10 @@ async function getSpotlight(id) {
     }
 }
 
-async function getStory(username, storyId, alwaysProxy) {
+async function getStory(username, storyId, alwaysProxy, dispatcher) {
     const html = await fetch(
         `https://www.snapchat.com/add/${username}${storyId ? `/${storyId}` : ''}`,
-        { headers: { 'user-agent': genericUserAgent } }
+        { headers: { 'user-agent': genericUserAgent }, dispatcher }
     )
     .then((r) => r.text())
     .catch(() => null);
@@ -185,7 +186,8 @@ async function getStory(username, storyId, alwaysProxy) {
 }
 
 export default async function (obj) {
-    let params = structuredClone(obj);
+    const { dispatcher, ...rest } = obj;
+    let params = structuredClone(rest);
     if (params.shortLink?.startsWith("@")) {
         // actually contains a username
         params.username = params.shortLink.slice(1);
@@ -193,14 +195,14 @@ export default async function (obj) {
     }
 
     if (params.shortLink) {
-        params = await resolveRedirectingURL(`https://t.snapchat.com/${obj.shortLink}`);
+        params = await resolveRedirectingURL(`https://t.snapchat.com/${obj.shortLink}`, dispatcher);
     }
 
     if (params?.spotlightId) {
-        const result = await getSpotlight(params.spotlightId);
+        const result = await getSpotlight(params.spotlightId, dispatcher);
         if (result) return result;
     } else if (params?.username) {
-        const result = await getStory(params.username, params.storyId, obj.alwaysProxy);
+        const result = await getStory(params.username, params.storyId, obj.alwaysProxy, dispatcher);
         if (result) return result;
     }
 

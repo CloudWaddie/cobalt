@@ -9,7 +9,7 @@ const craftHeaders = id => ({
     "x-loom-request-source": "loom_web_be851af",
 });
 
-async function fromTranscodedURL(id) {
+async function fromTranscodedURL(id, dispatcher) {
     const gql = await fetch(`https://www.loom.com/api/campaigns/sessions/${id}/transcoded-url`, {
         method: "POST",
         headers: craftHeaders(id),
@@ -18,7 +18,8 @@ async function fromTranscodedURL(id) {
             password: null,
             anonID: null,
             deviceID: null
-        })
+        }),
+        dispatcher,
     })
     .then(r => r.status === 200 && r.json())
     .catch(() => {});
@@ -28,7 +29,7 @@ async function fromTranscodedURL(id) {
     }
 }
 
-async function fromRawURL(id, { mp4Only = true } = {}) {
+async function fromRawURL(id, { mp4Only = true, dispatcher } = {}) {
     const payload = {
         anonID: crypto.randomUUID(),
         client_name: "web",
@@ -44,7 +45,8 @@ async function fromRawURL(id, { mp4Only = true } = {}) {
     const gql = await fetch(`https://www.loom.com/api/campaigns/sessions/${id}/raw-url`, {
         method: "POST",
         headers: craftHeaders(id),
-        body: JSON.stringify(payload)
+        body: JSON.stringify(payload),
+        dispatcher,
     })
     .then(r => r.status === 200 && r.json())
     .catch(() => {});
@@ -61,10 +63,11 @@ async function fromRawURL(id, { mp4Only = true } = {}) {
     }
 }
 
-async function getTranscript(id) {
+async function getTranscript(id, dispatcher) {
     const gql = await fetch(`https://www.loom.com/graphql`, {
         method: "POST",
         headers: craftHeaders(id),
+        dispatcher,
         body: JSON.stringify({
             operationName: "FetchVideoTranscriptForFetchTranscript",
             variables: {
@@ -96,14 +99,14 @@ async function getTranscript(id) {
     }
 }
 
-export default async function({ id, subtitleLang }) {
+export default async function({ id, subtitleLang, dispatcher }) {
     let media;
-    const transcoded = await fromTranscodedURL(id);
+    const transcoded = await fromTranscodedURL(id, dispatcher);
     if (transcoded) {
         media = { url: transcoded, isHLS: false };
     }
-    media ??= await fromRawURL(id, { mp4Only: true });
-    media ??= await fromRawURL(id, { mp4Only: false });
+    media ??= await fromRawURL(id, { mp4Only: true, dispatcher });
+    media ??= await fromRawURL(id, { mp4Only: false, dispatcher });
 
     if (!media?.url) {
         return { error: "fetch.empty" }
@@ -111,7 +114,7 @@ export default async function({ id, subtitleLang }) {
 
     let subtitles;
     if (subtitleLang) {
-        const transcript = await getTranscript(id);
+        const transcript = await getTranscript(id, dispatcher);
         if (transcript) subtitles = transcript;
     }
 

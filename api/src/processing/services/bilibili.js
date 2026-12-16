@@ -18,9 +18,10 @@ function getHeaders(bvid) {
 }
 
 function getBest(content) {
-    return content?.filter(v => v.baseUrl || v.url)
-                .map(v => (v.baseUrl = v.baseUrl || v.url, v))
-                .reduce((a, b) => a?.bandwidth > b?.bandwidth ? a : b);
+    const filtered = content?.filter(v => v.baseUrl || v.url)
+        .map(v => (v.baseUrl = v.baseUrl || v.url, v));
+    if (!filtered?.length) return;
+    return filtered.reduce((a, b) => a?.bandwidth > b?.bandwidth ? a : b);
 }
 
 function extractBestQuality(dashData) {
@@ -41,7 +42,7 @@ function extractStreamDataFromHTML(html) {
     return data; 
 }
 
-async function fetchStreamDataFromAPI(html) {
+async function fetchStreamDataFromAPI(html, dispatcher) {
     // initial state has required aid and cid (bvid doesn't seem to be required)
     const initialStateHtml = html.split('<script>window.__INITIAL_STATE__=')[1]?.split(';(function()')[0];
     if (!initialStateHtml) return;
@@ -56,6 +57,7 @@ async function fetchStreamDataFromAPI(html) {
 
     const playinfo = await fetch(`https://api.bilibili.com/x/player/wbi/playurl?${params.toString()}`, {
         headers: getHeaders(bvid),
+        dispatcher,
     }).then(r => r.json()).catch(() => {});
     if (!playinfo || playinfo.code !== 0) return;
     
@@ -73,7 +75,7 @@ function pow(tokenQ, tokenR) {
 /**
  * @param {Response} response
  */
-async function solveCaptcha(response) {
+async function solveCaptcha(response, dispatcher) {
     const secTokenCookie = response.headers.getSetCookie()
         .find(v => v.startsWith("X-BILI-SEC-TOKEN"));
     
@@ -105,7 +107,8 @@ async function solveCaptcha(response) {
         headers: {
             ...getHeaders(),
             "Content-Type": "application/x-www-form-urlencoded",
-        }
+        },
+        dispatcher,
     });
     if (!solutionResponse.ok) throw new Error(`Error while submitting solution: ${solutionResponse.status}`);
     
@@ -115,7 +118,7 @@ async function solveCaptcha(response) {
     captchaCookie = "X-BILI-SEC-TOKEN=" + message;
 }
 
-async function com_download(id, partId) {
+async function com_download(id, partId, dispatcher) {
     const url = new URL(`https://www.bilibili.com/en/video/${id}/`);
 
     if (partId) {
@@ -124,6 +127,7 @@ async function com_download(id, partId) {
 
     const response = await fetch(url, {
         headers: getHeaders(id),
+        dispatcher,
     }).catch(() => {});
 
     const html = await response?.text().catch(() => {});
@@ -136,18 +140,18 @@ async function com_download(id, partId) {
         // we either need to solve their pow or just refresh
         try {
             if (captchaPromise) await captchaPromise;
-            else captchaPromise = await solveCaptcha(response);
+            else captchaPromise = await solveCaptcha(response, dispatcher);
         } catch {
             return { error: "fetch.fail" };
         } finally {
             captchaPromise = null;
         }
 
-        return await com_download(id, partId);
+        return await com_download(id, partId, dispatcher);
     }
 
     let streamData = extractStreamDataFromHTML(html)
-        ?? await fetchStreamDataFromAPI(html);
+        ?? await fetchStreamDataFromAPI(html, dispatcher);
 
     if (!streamData) {
         return { error: "fetch.empty" };
@@ -174,7 +178,7 @@ async function com_download(id, partId) {
     };
 }
 
-async function tv_download(id) {
+async function tv_download(id, dispatcher) {
     const url = new URL(
         'https://api.bilibili.tv/intl/gateway/web/playurl'
         + '?s_locale=en_US&platform=web&qn=64&type=0&device=wap'
@@ -183,7 +187,8 @@ async function tv_download(id) {
 
     url.searchParams.set('aid', id);
 
-    const { data } = await fetch(url).then(a => a.json());
+    const res = await fetch(url, { dispatcher }).then(a => a.json()).catch(() => {});
+    const data = res?.data;
     if (!data?.playurl?.video) {
         return { error: "fetch.empty" };
     }
@@ -209,16 +214,16 @@ async function tv_download(id) {
     };
 }
 
-export default async function({ comId, tvId, comShortLink, partId }) {
+export default async function({ comId, tvId, comShortLink, partId, dispatcher }) {
     if (comShortLink) {
-        const patternMatch = await resolveRedirectingURL(`https://b23.tv/${comShortLink}`);
+        const patternMatch = await resolveRedirectingURL(`https://b23.tv/${comShortLink}`, dispatcher);
         comId = patternMatch?.comId;
     }
 
     if (comId) {
-        return com_download(comId, partId);
+        return com_download(comId, partId, dispatcher);
     } else if (tvId) {
-        return tv_download(tvId);
+        return tv_download(tvId, dispatcher);
     }
 
     return { error: "fetch.fail" };

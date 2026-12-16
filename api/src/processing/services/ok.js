@@ -20,7 +20,8 @@ export default async function(o) {
             ?.replaceAll("&quot;", '"');
 
     const fetchPage = (url) => fetch(url, {
-        headers: { "user-agent": genericUserAgent }
+        headers: { "user-agent": genericUserAgent },
+        dispatcher: o.dispatcher,
     }).then(r => r.text()).catch(() => {});
 
     let html = await fetchPage(`https://ok.ru/video/${o.id}`);
@@ -38,7 +39,12 @@ export default async function(o) {
         return { error: "fetch.empty" };
     }
 
-    videoData = JSON.parse(videoData).flashvars.metadata;
+    try {
+        videoData = JSON.parse(videoData)?.flashvars?.metadata;
+    } catch {
+        return { error: "fetch.empty" };
+    }
+    if (!videoData) return { error: "fetch.empty" };
 
     if (videoData.provider !== "UPLOADED_ODKL")
         return { error: "link.unsupported" };

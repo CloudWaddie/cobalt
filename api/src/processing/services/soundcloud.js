@@ -6,9 +6,9 @@ const cachedID = {
     id: ''
 }
 
-async function findClientID() {
+async function findClientID(dispatcher) {
     try {
-        const sc = await fetch('https://soundcloud.com/').then(r => r.text()).catch(() => {});
+        const sc = await fetch('https://soundcloud.com/', { dispatcher }).then(r => r.text()).catch(() => {});
         const scVersion = String(sc.match(/<script>window\.__sc_version="[0-9]{10}"<\/script>/)[0].match(/[0-9]{10}/));
 
         if (cachedID.version === scVersion) {
@@ -26,7 +26,7 @@ async function findClientID() {
                     return;
                 }
 
-                const scrf = await fetch(url).then(r => r.text()).catch(() => {});
+                const scrf = await fetch(url, { dispatcher }).then(r => r.text()).catch(() => {});
                 const id = scrf.match(/,client_id:"([A-Za-z0-9]{32})",/);
 
                 if (id && id.length >= 2) {
@@ -71,7 +71,7 @@ const findBestForPreset = (transcodings, preset) => {
 }
 
 export default async function(obj) {
-    const clientId = await findClientID();
+    const clientId = await findClientID(obj.dispatcher);
     if (!clientId) return { error: "fetch.fail" };
 
     let link;
@@ -80,7 +80,8 @@ export default async function(obj) {
         obj = {
             ...obj,
             ...await resolveRedirectingURL(
-                `https://on.soundcloud.com/${obj.shortLink}`
+                `https://on.soundcloud.com/${obj.shortLink}`,
+                obj.dispatcher,
             )
         }
     }
@@ -99,7 +100,7 @@ export default async function(obj) {
     resolveURL.searchParams.set("url", link);
     resolveURL.searchParams.set("client_id", clientId);
 
-    const json = await fetch(resolveURL).then(r => r.json()).catch(() => {});
+    const json = await fetch(resolveURL, { dispatcher: obj.dispatcher }).then(r => r.json()).catch(() => {});
     if (!json) return { error: "fetch.fail" };
 
     if (json.duration > env.durationLimit * 1000) {
@@ -114,7 +115,7 @@ export default async function(obj) {
         return { error: "content.paid" };
     }
 
-    if (!json.media?.transcodings || !json.media?.transcodings.length === 0) {
+    if (!json.media?.transcodings?.length) {
         return { error: "fetch.empty" };
     }
 
@@ -145,7 +146,7 @@ export default async function(obj) {
     fileUrl.searchParams.set("client_id", clientId);
     fileUrl.searchParams.set("track_authorization", json.track_authorization);
 
-    const file = await fetch(fileUrl)
+    const file = await fetch(fileUrl, { dispatcher: obj.dispatcher })
                      .then(async r => new URL((await r.json()).url))
                      .catch(() => {});
 
@@ -171,12 +172,12 @@ export default async function(obj) {
         copyright: json.license?.trim(),
     }
 
-    const artworkUrl = json.artwork_url ?? json.user.avatar_url;
+    const artworkUrl = json.artwork_url ?? json.user?.avatar_url;
 
     let cover;
     if (artworkUrl) {
         const coverUrl = artworkUrl.replace(/-large/, "-t1080x1080");
-        const testCover = await fetch(coverUrl)
+        const testCover = await fetch(coverUrl, { dispatcher: obj.dispatcher })
             .then(r => r.status === 200)
             .catch(() => {});
 

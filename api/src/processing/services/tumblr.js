@@ -3,7 +3,7 @@ import psl from "@imput/psl";
 const API_KEY = 'jrsCWX1XDuVxAFO4GkK147syAoN8BJZ5voz8tS80bPcj26Vc5Z';
 const API_BASE = 'https://api-http2.tumblr.com';
 
-function request(domain, id) {
+function request(domain, id, dispatcher) {
     const url = new URL(`/v2/blog/${domain}/posts/${id}/permalink`, API_BASE);
     url.searchParams.set('api_key', API_KEY);
     url.searchParams.set('fields[blogs]', 'uuid,name,avatar,?description,?can_message,?can_be_followed,?is_adult,?reply_conditions,'
@@ -14,7 +14,8 @@ function request(domain, id) {
         headers: {
             'User-Agent': 'Tumblr/iPhone/33.3/333010/17.3.1/tumblr',
             'X-Version': 'iPhone/33.3/333010/17.3.1/tumblr'
-        }
+        },
+        dispatcher,
     }).then(a => a.json()).catch(() => {});
 }
 
@@ -28,14 +29,14 @@ export default async function(input) {
     }
 
     const domain = `${subdomain ?? input.user}.tumblr.com`;
-    const data = await request(domain, input.id);
+    const data = await request(domain, input.id, input.dispatcher);
 
     const element = data?.response?.timeline?.elements?.[0];
     if (!element) return { error: "fetch.empty" };
 
     const contents = [
-        ...element.content,
-        ...element?.trail?.map(t => t.content).flat()
+        ...(element.content || []),
+        ...(element.trail?.flatMap(t => t.content || []) || [])
     ]
 
     const audio = contents.find(c => c.type === 'audio');

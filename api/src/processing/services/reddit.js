@@ -36,7 +36,7 @@ async function fetchAnonymousAccessToken({ dispatcher }) {
     return anonymousAccessToken.token;
 }
 
-async function getAccessToken() {
+async function getAccessToken(dispatcher) {
     /* "cookie" in cookiefile needs to contain:
      * client_id, client_secret, refresh_token
      * e.g. client_id=bla; client_secret=bla; refresh_token=bla
@@ -66,7 +66,8 @@ async function getAccessToken() {
             'user-agent': genericUserAgent,
             'accept': 'application/json'
         },
-        body: `grant_type=refresh_token&refresh_token=${encodeURIComponent(values.refresh_token)}`
+        body: `grant_type=refresh_token&refresh_token=${encodeURIComponent(values.refresh_token)}`,
+        dispatcher,
     }).then(r => r.json()).catch(() => {});
     if (!data) return;
 
@@ -166,7 +167,7 @@ async function fetchJsonAPI(params, accessToken, dispatcher) {
     }
 
     // test the existence of audio
-    await fetch(audioFileLink, { method: "HEAD" }).then(r => {
+    await fetch(audioFileLink, { method: "HEAD", dispatcher }).then(r => {
         if (Number(r.status) === 200) {
             audio = true
         }
@@ -175,7 +176,7 @@ async function fetchJsonAPI(params, accessToken, dispatcher) {
     // fallback for videos with variable audio quality
     if (!audio) {
         audioFileLink = `${video.split('_')[0]}_AUDIO_128.mp4`
-        await fetch(audioFileLink, { method: "HEAD" }).then(r => {
+        await fetch(audioFileLink, { method: "HEAD", dispatcher }).then(r => {
             if (Number(r.status) === 200) {
                 audio = true
             }
@@ -296,7 +297,7 @@ async function fetchFromGQL(params, accessToken, dispatcher) {
 export default async function(obj) {
     let params = obj;
 
-    const accessToken = await getAccessToken();
+    const accessToken = await getAccessToken(obj.dispatcher);
     const anonymousAccessToken = accessToken || await fetchAnonymousAccessToken({
         dispatcher: obj.dispatcher,
     });

@@ -25,7 +25,7 @@ const genericHeaders = {
 
 let bearer = '';
 
-const getBearer = async (refresh = false) => {
+const getBearer = async (refresh = false, dispatcher) => {
     const cookie = getCookie('vimeo_bearer')?.values?.()?.access_token;
     if ((bearer || cookie) && !refresh) return bearer || cookie;
 
@@ -40,7 +40,8 @@ const getBearer = async (refresh = false) => {
             headers: {
                 ...genericHeaders,
                 'Content-Type': 'application/x-www-form-urlencoded',
-            }
+            },
+            dispatcher,
         }
     )
     .then(a => a.json())
@@ -53,7 +54,7 @@ const getBearer = async (refresh = false) => {
     return bearer = oauthResponse.access_token;
 }
 
-const requestApiInfo = (bearerToken, videoId, password) => {
+const requestApiInfo = (bearerToken, videoId, password, dispatcher) => {
     if (password) {
         videoId += `:${password}`
     }
@@ -64,7 +65,8 @@ const requestApiInfo = (bearerToken, videoId, password) => {
             headers: {
                 ...genericHeaders,
                 Authorization: `Bearer ${bearerToken}`,
-            }
+            },
+            dispatcher,
         }
     )
     .then(a => a.json())
@@ -76,12 +78,13 @@ const compareQuality = (rendition, requestedQuality) => {
     return Math.abs(quality - requestedQuality);
 }
 
-const getDirectLink = async (data, quality, subtitleLang) => {
+const getDirectLink = async (data, quality, subtitleLang, dispatcher) => {
     if (!data.files) return;
 
-    const match = data.files
-        .filter(f => f.rendition?.endsWith('p'))
-        .reduce((prev, next) => {
+    const filtered = data.files.filter(f => f.rendition?.endsWith('p'));
+    if (!filtered.length) return;
+
+    const match = filtered.reduce((prev, next) => {
             const delta = {
                 prev: compareQuality(prev.rendition, quality),
                 next: compareQuality(next.rendition, quality)
@@ -94,15 +97,17 @@ const getDirectLink = async (data, quality, subtitleLang) => {
 
     let subtitles;
     if (subtitleLang && data.config_url) {
-        const config = await fetch(data.config_url)
+        const config = await fetch(data.config_url, { dispatcher })
                     .then(r => r.json())
                     .catch(() => {});
 
         if (config && config.request?.text_tracks?.length) {
-            subtitles = config.request.text_tracks.find(
+            const track = config.request.text_tracks.find(
                 t => t.lang.startsWith(subtitleLang)
             );
-            subtitles = new URL(subtitles.url, "https://player.vimeo.com/").toString();
+            if (track?.url) {
+                subtitles = new URL(track.url, "https://player.vimeo.com/").toString();
+            }
         }
     }
 
@@ -121,7 +126,7 @@ const getDirectLink = async (data, quality, subtitleLang) => {
 const getHLS = async (configURL, obj) => {
     if (!configURL) return;
 
-    const api = await fetch(configURL)
+    const api = await fetch(configURL, { dispatcher: obj.dispatcher })
                     .then(r => r.json())
                     .catch(() => {});
     if (!api) return { error: "fetch.fail" };
@@ -133,7 +138,7 @@ const getHLS = async (configURL, obj) => {
     const urlMasterHLS = api.request?.files?.hls?.cdns?.akfire_interconnect_quic?.url;
     if (!urlMasterHLS) return { error: "fetch.fail" };
 
-    const masterHLS = await fetch(urlMasterHLS)
+    const masterHLS = await fetch(urlMasterHLS, { dispatcher: obj.dispatcher })
                             .then(r => r.text())
                             .catch(() => {});
 
@@ -187,21 +192,21 @@ export default async function(obj) {
     if (quality < 240) quality = 240;
     if (!quality || obj.isAudioOnly) quality = 9000;
 
-    const bearerToken = await getBearer();
+    const bearerToken = await getBearer(false, obj.dispatcher);
     if (!bearerToken) {
         return { error: "fetch.fail" };
     }
 
-    let info = await requestApiInfo(bearerToken, obj.id, obj.password);
+    let info = await requestApiInfo(bearerToken, obj.id, obj.password, obj.dispatcher);
     let response;
 
     // auth error, try to refresh the token
     if (info?.error_code === 8003) {
-        const newBearer = await getBearer(true);
+        const newBearer = await getBearer(true, obj.dispatcher);
         if (!newBearer) {
             return { error: "fetch.fail" };
         }
-        info = await requestApiInfo(newBearer, obj.id, obj.password);
+        info = await requestApiInfo(newBearer, obj.id, obj.password, obj.dispatcher);
     }
 
     // if there's still no info, then return a generic error
@@ -213,7 +218,7 @@ export default async function(obj) {
         response = await getHLS(info.config_url, { ...obj, quality });
     }
 
-    if (!response) response = await getDirectLink(info, quality, obj.subtitleLang);
+    if (!response) response = await getDirectLink(info, quality, obj.subtitleLang, obj.dispatcher);
     if (!response) response = { error: "fetch.empty" };
 
     if (response.error) {

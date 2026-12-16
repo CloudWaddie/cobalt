@@ -132,18 +132,23 @@ export default async function match({ host, patternMatch, params, authType, retr
                     accessKey: patternMatch.accessKey,
                     quality: params.videoQuality,
                     subtitleLang,
+                    dispatcher,
                 });
                 break;
 
             case "ok":
                 r = await ok({
                     id: patternMatch.id,
-                    quality: params.videoQuality
+                    quality: params.videoQuality,
+                    dispatcher,
                 });
                 break;
 
             case "bilibili":
-                r = await bilibili(patternMatch);
+                r = await bilibili({
+                    ...patternMatch,
+                    dispatcher,
+                });
                 break;
 
             case "youtube":
@@ -201,7 +206,8 @@ export default async function match({ host, patternMatch, params, authType, retr
                 r = await tumblr({
                     id: patternMatch.id,
                     user: patternMatch.user,
-                    url
+                    url,
+                    dispatcher,
                 });
                 break;
 
@@ -212,6 +218,7 @@ export default async function match({ host, patternMatch, params, authType, retr
                     quality: params.videoQuality,
                     isAudioOnly,
                     subtitleLang,
+                    dispatcher,
                 });
                 break;
 
@@ -221,6 +228,7 @@ export default async function match({ host, patternMatch, params, authType, retr
                 r = await soundcloud({
                     ...patternMatch,
                     format: params.audioFormat,
+                    dispatcher,
                 });
                 break;
 
@@ -282,6 +290,7 @@ export default async function match({ host, patternMatch, params, authType, retr
                 r = await snapchat({
                     ...patternMatch,
                     alwaysProxy: params.alwaysProxy,
+                    dispatcher,
                 });
                 break;
 
@@ -289,6 +298,7 @@ export default async function match({ host, patternMatch, params, authType, retr
                 r = await loom({
                     id: patternMatch.id,
                     subtitleLang,
+                    dispatcher,
                 });
                 break;
             
@@ -296,6 +306,7 @@ export default async function match({ host, patternMatch, params, authType, retr
                 r = await medal({
                     game: patternMatch.game,
                     id: patternMatch.id,
+                    dispatcher,
                 });
                 break;
 
@@ -318,6 +329,7 @@ export default async function match({ host, patternMatch, params, authType, retr
                 r = await newgrounds({
                     ...patternMatch,
                     quality: params.videoQuality,
+                    dispatcher,
                 });
                 break;
 

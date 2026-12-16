@@ -4,15 +4,22 @@ const videoDataRegex = /<script[^>]*type=["']application\/ld\+json["'][^>]*>([\s
 
 export default async function(o) {
     let html = await fetch(`https://medal.tv/games/${o.game}/clips/${o.id}`, {
-        headers: { "user-agent": genericUserAgent }
+        headers: { "user-agent": genericUserAgent },
+        dispatcher: o.dispatcher,
     }).then(r => r.text()).catch(() => {});
 
     if (!html) return { error: "fetch.fail" };
     const match = html.match(videoDataRegex);
     if (!match) return { error: "fetch.fail" };
 
-    const data = JSON.parse(match[1]);
-    const videoUrl = data.contentUrl;
+    let data;
+    try {
+        data = JSON.parse(match[1]);
+    } catch {
+        return { error: "fetch.empty" };
+    }
+    const videoUrl = data?.contentUrl;
+    if (!videoUrl) return { error: "fetch.empty" };
 
     return {
         urls: videoUrl,
