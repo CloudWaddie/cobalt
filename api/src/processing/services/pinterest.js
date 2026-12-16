@@ -119,6 +119,13 @@ async function extractFromPinResourceData(pinData, id, dispatcher) {
                     bestQuality = image;
                 }
             }
+            if (bestQuality?.url && /\/\d+x\//.test(bestQuality.url)) {
+                const origUrl = bestQuality.url.replace(/\/\d+x\//, "/originals/");
+                const head = await fetch(origUrl, { method: "HEAD", dispatcher }).catch(() => {});
+                if (head?.ok) {
+                    bestQuality = { ...bestQuality, url: origUrl };
+                }
+            }
         }
         if (bestQuality?.url) {
             const imageType = bestQuality.url.endsWith(".gif") ? "gif" : "jpg";
@@ -129,6 +136,22 @@ async function extractFromPinResourceData(pinData, id, dispatcher) {
             };
         }
     }
+}
+
+async function fetchFromPidgets(id, dispatcher) {
+    if (!/^\d+$/.test(id)) return;
+    const url = `https://widgets.pinterest.com/v3/pidgets/pins/info/?pin_ids=${id}`;
+    const response = await fetch(url, {
+        headers: { "user-agent": genericUserAgent },
+        dispatcher,
+    }).catch(() => {});
+    if (!response?.ok) return;
+
+    const body = await response.json().catch(() => null);
+    const pinData = body?.data?.[0];
+    if (!pinData) return;
+
+    return extractFromPinResourceData(pinData, id, dispatcher);
 }
 
 async function fetchFromPinResource(id, dispatcher) {
@@ -307,6 +330,9 @@ export default async function(o) {
     if (!id) return { error: "fetch.fail" };
 
     if (id.includes("--")) id = id.split("--")[1];
+
+    const pidgetsResponse = await fetchFromPidgets(id, o.dispatcher);
+    if (pidgetsResponse) return pidgetsResponse;
 
     const resourceResponse = await fetchFromPinResource(id, o.dispatcher);
     if (resourceResponse) return resourceResponse;
