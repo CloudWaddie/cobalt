@@ -28,25 +28,36 @@ async function fromTranscodedURL(id) {
     }
 }
 
-async function fromRawURL(id) {
+async function fromRawURL(id, { mp4Only = true } = {}) {
+    const payload = {
+        anonID: crypto.randomUUID(),
+        client_name: "web",
+        client_version: "be851af",
+        deviceID: null,
+        force_original: false,
+        password: null,
+    };
+    if (mp4Only) {
+        payload.supported_mime_types = ["video/mp4"];
+    }
+
     const gql = await fetch(`https://www.loom.com/api/campaigns/sessions/${id}/raw-url`, {
         method: "POST",
         headers: craftHeaders(id),
-        body: JSON.stringify({
-            anonID: crypto.randomUUID(),
-            client_name: "web",
-            client_version: "be851af",
-            deviceID: null,
-            force_original: false,
-            password: null,
-            supported_mime_types: ["video/mp4"],
-        })
+        body: JSON.stringify(payload)
     })
     .then(r => r.status === 200 && r.json())
     .catch(() => {});
 
     if (gql?.url?.includes('.mp4?')) {
-        return gql.url;
+        return { url: gql.url, isHLS: false };
+    }
+    if (!mp4Only && gql?.url?.includes('.m3u8')) {
+        const pc = gql.part_credentials;
+        const headers = pc?.Policy && pc?.Signature && pc?.["Key-Pair-Id"]
+            ? { cookie: `CloudFront-Policy=${pc.Policy}; CloudFront-Signature=${pc.Signature}; CloudFront-Key-Pair-Id=${pc["Key-Pair-Id"]}` }
+            : undefined;
+        return { url: gql.url, isHLS: true, headers };
     }
 }
 
@@ -86,10 +97,15 @@ async function getTranscript(id) {
 }
 
 export default async function({ id, subtitleLang }) {
-    let url = await fromTranscodedURL(id);
-    url ??= await fromRawURL(id);
+    let media;
+    const transcoded = await fromTranscodedURL(id);
+    if (transcoded) {
+        media = { url: transcoded, isHLS: false };
+    }
+    media ??= await fromRawURL(id, { mp4Only: true });
+    media ??= await fromRawURL(id, { mp4Only: false });
 
-    if (!url) {
+    if (!media?.url) {
         return { error: "fetch.empty" }
     }
 
@@ -100,7 +116,9 @@ export default async function({ id, subtitleLang }) {
     }
 
     return {
-        urls: url,
+        urls: media.url,
+        isHLS: media.isHLS || undefined,
+        headers: media.headers,
         subtitles,
         filename: `loom_${id}.mp4`,
         audioFilename: `loom_${id}_audio`

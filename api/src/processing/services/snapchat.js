@@ -110,6 +110,78 @@ async function getStory(username, storyId, alwaysProxy) {
             }
         }
     }
+
+    // Next.js App Router (self.__next_f.push) fallback
+    for (const match of html.matchAll(NEXT_PUSH_REGEX)) {
+        try {
+            const [, rawFlightData] = match;
+            if (!rawFlightData.includes("\\\"sequence\\\"") || !rawFlightData.includes("\\\"story\\\"")) continue;
+            const dataMarker = rawFlightData.indexOf(":");
+            if (dataMarker === -1) continue;
+
+            const flightData = JSON.parse(JSON.parse("\"" + rawFlightData.slice(dataMarker + 1)));
+            const content = flightData?.[1]?.[3]?.content;
+            const items = content?.all?.panel?.[3]?.items
+                || content?.stories?.panel?.[3]?.items;
+            if (!Array.isArray(items)) continue;
+
+            const storyItem = items.find(i => i?.playback?.kind === "story" && Array.isArray(i?.playback?.sequence?.items));
+            if (!storyItem) continue;
+
+            const snaps = storyItem.playback.sequence.items.filter(s => s?.src);
+            if (!snaps.length) continue;
+
+            if (storyId) {
+                const matched = snaps.find(s => s.id === storyId);
+                if (matched) {
+                    if (matched.kind === "image") {
+                        return {
+                            urls: matched.src,
+                            filename: `snapchat_${storyId}.jpg`,
+                            isPhoto: true,
+                        };
+                    }
+                    return {
+                        urls: matched.src,
+                        filename: `snapchat_${storyId}.mp4`,
+                        audioFilename: `snapchat_${storyId}_audio`,
+                    };
+                }
+            }
+
+            return {
+                picker: await Promise.all(snaps.map(async (snap, idx) => {
+                    const snapType = snap.kind === "image" ? "photo" : "video";
+                    const snapExt = snapType === "video" ? "mp4" : "jpg";
+                    let snapUrl = snap.src;
+
+                    const proxy = await createStream({
+                        service: "snapchat",
+                        type: "proxy",
+                        url: snapUrl,
+                        filename: `snapchat_${username}_${snap.id || idx}.${snapExt}`,
+                    });
+
+                    let thumbProxy;
+                    if (snapType === "video" && snap.posterSrc) {
+                        thumbProxy = await createStream({
+                            service: "snapchat",
+                            type: "proxy",
+                            url: snap.posterSrc,
+                        });
+                    }
+
+                    if (alwaysProxy) snapUrl = proxy;
+
+                    return {
+                        type: snapType,
+                        url: snapUrl,
+                        thumb: thumbProxy || proxy,
+                    };
+                }))
+            };
+        } catch {}
+    }
 }
 
 export default async function (obj) {
