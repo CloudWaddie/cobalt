@@ -268,7 +268,10 @@ export default async function match({ host, patternMatch, params, authType, retr
                 break;
 
             case "dailymotion":
-                r = await dailymotion(patternMatch);
+                r = await dailymotion({
+                    ...patternMatch,
+                    dispatcher,
+                });
                 break;
 
             case "snapchat":
